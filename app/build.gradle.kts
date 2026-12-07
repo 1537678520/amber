@@ -32,30 +32,15 @@ android {
         versionCode = 4
         versionName = "1.3.0"
 
-        // ThomeAuth 应用参数（开发者后台 → 查看安全参数）
-        // 发卡平台地址，填了之后激活页会出现「购买卡密」
+        // 开源版不做授权拦截，全部功能直接可用
+        buildConfigField("boolean", "LICENSE_ENABLED", "false")
+        // 以下为可选的授权服务参数（不入库），缺失时相关功能自动关闭
+        // 发卡平台地址
         buildConfigField("String", "BUY_URL", "\"${secret["buyUrl"] ?: ""}\"")
         buildConfigField("int", "APP_ID", secret["appId"]?.toIntOrNull()?.toString() ?: "0")
         buildConfigField("String", "API_KEY", "\"${secret["apiKey"] ?: ""}\"")
         buildConfigField("String", "SERVER_X25519_PUB", "\"${secret["serverX25519"] ?: ""}\"")
         buildConfigField("String", "SERVER_ED25519_PUB", "\"${secret["serverEd25519"] ?: ""}\"")
-    }
-
-    // 两个发行版：发布版无卡密（全功能），测试版带卡密（功能相同，用来验证授权）
-    flavorDimensions += "edition"
-    productFlavors {
-        create("open") {
-            dimension = "edition"
-            resValue("string", "app_name", "琥珀")
-            buildConfigField("boolean", "LICENSE_ENABLED", "false")
-        }
-        create("beta") {
-            dimension = "edition"
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
-            resValue("string", "app_name", "琥珀·测试")
-            buildConfigField("boolean", "LICENSE_ENABLED", "true")
-        }
     }
 
     signingConfigs {

@@ -126,10 +126,10 @@ cd native && ./build.sh
 ### 4. 编译 APK
 
 ```bash
-./gradlew assembleOpenRelease
+./gradlew assembleRelease
 ```
 
-产物：`app/build/outputs/apk/open/release/app-open-release.apk`
+产物：`app/build/outputs/apk/release/app-open-release.apk`
 
 ### 授权功能（可选）
 
