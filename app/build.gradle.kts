@@ -32,10 +32,10 @@ android {
         versionCode = 4
         versionName = "1.3.0"
 
+        val secret = loadSecret()
+
         // 开源版不做授权拦截，全部功能直接可用
         buildConfigField("boolean", "LICENSE_ENABLED", "false")
-        // 以下为可选的授权服务参数（不入库），缺失时相关功能自动关闭
-        // 发卡平台地址
         buildConfigField("String", "BUY_URL", "\"${secret["buyUrl"] ?: ""}\"")
         buildConfigField("int", "APP_ID", secret["appId"]?.toIntOrNull()?.toString() ?: "0")
         buildConfigField("String", "API_KEY", "\"${secret["apiKey"] ?: ""}\"")

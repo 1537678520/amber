@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- app_name 由 flavor 提供 -->
+    <string name="app_name">琥珀</string>
 </resources>

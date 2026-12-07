@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import dev.amber.control.AppFilter
 import dev.amber.control.BuildConfig
 import dev.amber.control.MainViewModel
+import dev.amber.control.i18n.L
 import dev.amber.control.core.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -109,7 +110,7 @@ fun AppsScreen(vm: MainViewModel) {
         ) {
             AppFilter.values().forEach { f ->
                 FilterChip(
-                    text = f.label,
+                    text = L(f.zh, f.en),
                     selected = vm.filter == f,
                     onClick = { vm.filter = f },
                 )
@@ -472,7 +473,8 @@ fun AppSheet(vm: MainViewModel) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    vm.privacyOps.forEach { (op, label) ->
+                    vm.privacyOps.forEach { (op, pair) ->
+                        val label = L(pair.first, pair.second)
                         val allowed = vm.opsState[op] ?: true
                         Row(
                             Modifier

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.amber.control.core.AppEntry
+import dev.amber.control.i18n.L
 import dev.amber.control.core.AppRepo
 import dev.amber.control.core.CmdResult
 import dev.amber.control.core.Guard
@@ -22,13 +23,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab(val label: String) {
-    Overview("概览"), Apps("应用"), Perms("权限"), Tools("调校"), Logs("日志")
+enum class Tab(val zh: String, val en: String) {
+    Overview("概览", "Overview"),
+    Apps("应用", "Apps"),
+    Perms("权限", "Permissions"),
+    Tools("调校", "Tweaks"),
+    Logs("日志", "Logs");
 }
 
-enum class AppFilter(val label: String) {
-    All("全部"), Frozen("已冻结"), User("用户"), System("系统")
+/** 当前语言下的标签 */
+val Tab.label: String get() = dev.amber.control.i18n.L(zh, en)
+
+enum class AppFilter(val zh: String, val en: String) {
+    All("全部", "All"),
+    Frozen("已冻结", "Frozen"),
+    User("用户", "User"),
+    System("系统", "System");
 }
+
+val AppFilter.label: String get() = L(zh, en)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -72,10 +85,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 流氓软件最常滥用的四项 */
     val privacyOps = listOf(
-        "READ_CLIPBOARD" to "读取剪贴板",
-        "SYSTEM_ALERT_WINDOW" to "后台弹出界面",
-        "GET_INSTALLED_APPS" to "读取应用列表",
-        "RUN_IN_BACKGROUND" to "后台运行",
+        "READ_CLIPBOARD" to ("读取剪贴板" to "Read clipboard"),
+        "SYSTEM_ALERT_WINDOW" to ("后台弹出界面" to "Background pop-ups"),
+        "GET_INSTALLED_APPS" to ("读取应用列表" to "Read app list"),
+        "RUN_IN_BACKGROUND" to ("后台运行" to "Run in background"),
     )
 
     var opsState by mutableStateOf<Map<String, Boolean>>(emptyMap())
@@ -104,9 +117,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = Ops.appops(pkg, op, if (allow) "allow" else "ignore")
             if (r.ok) {
                 opsState = opsState + (op to allow)
-                toast = if (allow) "已恢复允许" else "已限制"
+                toast = if (allow) L("已恢复允许", "Allowed again") else L("已限制", "Blocked")
             } else {
-                toast = "该机型不支持此开关（${r.code}）"
+                toast = L("该机型不支持此开关（${r.code}）", "Unsupported on this device (${r.code})")
             }
         }
     }
@@ -123,7 +136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         logLoading = true
         viewModelScope.launch {
             val r = Ops.logcat()
-            logText = if (r.ok) r.output else "抓取失败（${r.code}）\n${r.output}"
+            logText = if (r.ok) r.output else L("抓取失败（${r.code}）\n${r.output}", "Capture failed (${r.code})\n${r.output}")
             logLoading = false
         }
     }
@@ -139,7 +152,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )) {
                 if (Ops.setGlobal(k, scale).ok) ok++
             }
-            toast = if (ok == 3) "动画缩放已设为 ${scale}x" else "部分设置失败（$ok/3）"
+            toast = if (ok == 3) L("动画缩放已设为 ${scale}x", "Animation scale set to ${scale}x") else L("部分设置失败（$ok/3）", "Partly failed ($ok/3)")
         }
     }
 
@@ -147,7 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!needShell()) return
         viewModelScope.launch {
             val r = Ops.standby(pkg, bucket)
-            toast = if (r.ok) "已设为 $bucket" else "失败（${r.code}）"
+            toast = if (r.ok) L("已设为 $bucket", "Set to $bucket") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
@@ -176,7 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (busy != null || !needShell()) return
         val pkgs = selected.toList()
         if (pkgs.isEmpty()) {
-            toast = "先选几个应用"
+            toast = L("先选几个应用", "Select some apps first")
             return
         }
         busy = "__batch__"
@@ -201,8 +214,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             busy = null
             toast = buildString {
-                append(if (freeze) "已冻结 $ok 个" else "已解冻 $ok 个")
-                if (skipped > 0) append("，跳过 $skipped 个关键组件")
+                append(if (freeze) L("已冻结 $ok 个", "Frozen $ok") else L("已解冻 $ok 个", "Unfrozen $ok"))
+                if (skipped > 0) append(L("，跳过 $skipped 个关键组件", ", skipped $skipped critical"))
             }
             exitSelect()
         }
@@ -255,7 +268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     License.clear(app)
                     licensed = false
-                    licenseMsg = "授权已失效（${c.status}），请重新激活"
+                    licenseMsg = L("授权已失效（${c.status}），请重新激活", "License invalid (${c.status}), please reactivate")
                 }
             }
         }
@@ -264,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun activateLicense(key: String) {
         if (activating) return
         if (key.isBlank()) {
-            licenseMsg = "请输入卡密"
+            licenseMsg = L("请输入卡密", "Enter your license key")
             return
         }
         activating = true
@@ -281,9 +294,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 License.save(app, key.trim(), exp)
                 licensed = true
                 showActivation = false
-                toast = "授权成功"
+                toast = L("授权成功", "Activated")
             }.onFailure { e ->
-                licenseMsg = e.message ?: "激活失败"
+                licenseMsg = e.message ?: L("激活失败", "Activation failed")
             }
         }
     }
@@ -364,7 +377,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onPermissionResult(ok: Boolean) {
         refreshShizuku()
-        toast = if (ok) "Shizuku 授权成功" else "授权被拒绝"
+        toast = if (ok) L("Shizuku 授权成功", "Shizuku granted") else L("授权被拒绝", "Permission denied")
     }
 
     // ---------- 数据加载 ----------
@@ -398,11 +411,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun needShell(): Boolean {
         if (tampered) {
-            toast = "签名校验失败，已停止特权操作"
+            toast = L("签名校验失败，已停止特权操作", "Signature check failed")
             return false
         }
         if (!Shell.granted()) {
-            toast = "先给琥珀 Shizuku 授权"
+            toast = L("先给琥珀 Shizuku 授权", "Grant Shizuku permission first")
             refreshShizuku()
             return false
         }
@@ -412,7 +425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleFreeze(e: AppEntry) {
         if (busy != null || !needShell()) return
         if (!e.enabled && isCritical(e)) {
-            toast = "${e.label} 是系统关键组件，已阻止冻结"
+            toast = L("${e.label} 是系统关键组件，已阻止冻结", "${e.label} is a critical component, frozen refused")
             return
         }
         busy = e.pkg
@@ -422,9 +435,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
             if (r.ok) {
                 apps = apps.map { if (it.pkg == e.pkg) it.copy(enabled = willEnable) else it }
-                toast = if (willEnable) "已解冻 · ${e.label}" else "已冻结 · ${e.label}"
+                toast = if (willEnable) L("已解冻 · ${e.label}", "Unfrozen · ${e.label}")
+                    else L("已冻结 · ${e.label}", "Frozen · ${e.label}")
             } else {
-                toast = "失败（${r.code}）· ${r.output.lineSequence().firstOrNull() ?: ""}".take(70)
+                toast = L("失败（${r.code}）· ", "Failed (${r.code}) · ") +
+                    (r.output.lineSequence().firstOrNull() ?: "").take(60)
             }
         }
     }
@@ -435,7 +450,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = Ops.forceStop(e.pkg)
             busy = null
-            toast = if (r.ok) "已停止 · ${e.label}" else "失败（${r.code}）"
+            toast = if (r.ok) L("已停止 · ${e.label}", "Stopped · ${e.label}") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
@@ -445,7 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = Ops.appops(e.pkg, "RUN_IN_BACKGROUND", "ignore")
             busy = null
-            toast = if (r.ok) "已禁止后台运行 · ${e.label}" else "失败（${r.code}）"
+            toast = if (r.ok) L("已禁止后台运行 · ${e.label}", "Background blocked · ${e.label}") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
@@ -459,7 +474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (Ops.revoke(e.pkg, row.perm).ok) okCount++
             }
             busy = null
-            toast = "撤销 $okCount/${rows.size} 项权限"
+            toast = L("撤销 $okCount/${rows.size} 项权限", "Revoked $okCount/${rows.size}")
             scanPerms()
         }
     }
@@ -475,9 +490,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (p.pkg != permApp.pkg) p
                     else p.copy(rows = p.rows.map { if (it.perm == perm) it.copy(granted = false) else it })
                 }.filter { it.grantedCount > 0 }
-                toast = "已撤销 ${perm.substringAfterLast('.')}"
+                toast = L("已撤销 ${perm.substringAfterLast('.')}", "Revoked ${perm.substringAfterLast('.')}")
             } else {
-                toast = "该权限无法由 shell 撤销"
+                toast = L("该权限无法由 shell 撤销", "This permission cannot be revoked by shell")
             }
         }
     }
@@ -488,7 +503,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = Ops.clearData(e.pkg)
             busy = null
-            toast = if (r.ok) "已清除数据 · ${e.label}" else "失败（${r.code}）"
+            toast = if (r.ok) L("已清除数据 · ${e.label}", "Data cleared · ${e.label}") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
@@ -498,7 +513,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = Ops.killBackground()
             busy = null
-            toast = if (r.ok) "已回收后台进程" else "失败（${r.code}）"
+            toast = if (r.ok) L("已回收后台进程", "Background cleared") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
@@ -508,14 +523,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = Ops.trimCaches()
             busy = null
-            toast = if (r.ok) "已丢弃应用缓存" else "失败（${r.code}）"
+            toast = if (r.ok) L("已丢弃应用缓存", "Caches trimmed") else L("失败（${r.code}）", "Failed (${r.code})")
         }
     }
 
     fun copy(text: String) {
         val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("amber", text))
-        toast = "已复制到剪贴板"
+        toast = L("已复制到剪贴板", "Copied")
     }
 
     fun go(target: Tab, preset: AppFilter? = null) {

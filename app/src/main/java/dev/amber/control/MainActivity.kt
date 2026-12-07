@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.amber.control.i18n.L
 import dev.amber.control.ui.AmberTheme
 import dev.amber.control.ui.AppSheet
 import dev.amber.control.ui.AppsScreen
@@ -151,7 +152,7 @@ private fun Header(vm: MainViewModel) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "琥珀",
+                L("琥珀", "Amber"),
                 color = Ink.Text,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
