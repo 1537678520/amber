@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 签名与密钥（绝不入库）
+*.jks
+*.keystore
+keystore.properties
+secret.properties
+
+# 混淆映射（等于反混淆钥匙）
+mapping.txt
+*.map
+
+# 编辑器
+.idea/
+*.iml
+.DS_Store
+*.log
+
+# 产物
+*.apk
+*.aab

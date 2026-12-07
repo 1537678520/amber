@@ -1,0 +1,525 @@
+package dev.amber.control
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.amber.control.core.AppEntry
+import dev.amber.control.core.AppRepo
+import dev.amber.control.core.CmdResult
+import dev.amber.control.core.Guard
+import dev.amber.control.core.License
+import dev.amber.control.core.ThomeClient
+import dev.amber.control.core.Ops
+import dev.amber.control.core.PermApp
+import dev.amber.control.core.Shell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Tab(val label: String) {
+    Overview("概览"), Apps("应用"), Perms("权限"), Tools("调校"), Logs("日志")
+}
+
+enum class AppFilter(val label: String) {
+    All("全部"), Frozen("已冻结"), User("用户"), System("系统")
+}
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val repo = AppRepo(app)
+
+    var tab by mutableStateOf(Tab.Overview)
+    var apps by mutableStateOf<List<AppEntry>>(emptyList())
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var query by mutableStateOf("")
+    var filter by mutableStateOf(AppFilter.All)
+
+    var ready by mutableStateOf(false)
+        private set
+    var granted by mutableStateOf(false)
+        private set
+    var version by mutableStateOf(0)
+        private set
+    var uid by mutableStateOf(-1)
+        private set
+
+    var perms by mutableStateOf<List<PermApp>>(emptyList())
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+
+    /** 正在执行操作的目标（包名，或 "__all__"） */
+    var busy by mutableStateOf<String?>(null)
+        private set
+    var toast by mutableStateOf<String?>(null)
+    var sheetPkg by mutableStateOf<String?>(null)
+
+    // ---------- 批量选择（Pro） ----------
+    var selectMode by mutableStateOf(false)
+        private set
+    var selected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    // ---------- AppOps 隐私开关（Pro） ----------
+
+    /** 流氓软件最常滥用的四项 */
+    val privacyOps = listOf(
+        "READ_CLIPBOARD" to "读取剪贴板",
+        "SYSTEM_ALERT_WINDOW" to "后台弹出界面",
+        "GET_INSTALLED_APPS" to "读取应用列表",
+        "RUN_IN_BACKGROUND" to "后台运行",
+    )
+
+    var opsState by mutableStateOf<Map<String, Boolean>>(emptyMap())
+        private set
+    var opsLoading by mutableStateOf(false)
+        private set
+
+    fun loadOps(pkg: String) {
+        if (!Shell.granted()) return
+        opsLoading = true
+        viewModelScope.launch {
+            val m = HashMap<String, Boolean>()
+            for ((op, _) in privacyOps) {
+                val out = Ops.appopsGet(pkg, op)
+                // 输出形如 "READ_CLIPBOARD: allow; time=..." 或 "No operations."
+                m[op] = !out.contains("ignore")
+            }
+            opsState = m
+            opsLoading = false
+        }
+    }
+
+    fun setOp(pkg: String, op: String, allow: Boolean) {
+        if (!needShell()) return
+        viewModelScope.launch {
+            val r = Ops.appops(pkg, op, if (allow) "allow" else "ignore")
+            if (r.ok) {
+                opsState = opsState + (op to allow)
+                toast = if (allow) "已恢复允许" else "已限制"
+            } else {
+                toast = "该机型不支持此开关（${r.code}）"
+            }
+        }
+    }
+
+    // ---------- 调校（Pro） ----------
+
+    var logText by mutableStateOf<String?>(null)
+        private set
+    var logLoading by mutableStateOf(false)
+        private set
+
+    fun grabLogcat() {
+        if (logLoading || !needShell()) return
+        logLoading = true
+        viewModelScope.launch {
+            val r = Ops.logcat()
+            logText = if (r.ok) r.output else "抓取失败（${r.code}）\n${r.output}"
+            logLoading = false
+        }
+    }
+
+    fun setAnimScale(scale: String) {
+        if (!needShell()) return
+        viewModelScope.launch {
+            var ok = 0
+            for (k in listOf(
+                "window_animation_scale",
+                "transition_animation_scale",
+                "animator_duration_scale",
+            )) {
+                if (Ops.setGlobal(k, scale).ok) ok++
+            }
+            toast = if (ok == 3) "动画缩放已设为 ${scale}x" else "部分设置失败（$ok/3）"
+        }
+    }
+
+    fun setStandby(pkg: String, bucket: String) {
+        if (!needShell()) return
+        viewModelScope.launch {
+            val r = Ops.standby(pkg, bucket)
+            toast = if (r.ok) "已设为 $bucket" else "失败（${r.code}）"
+        }
+    }
+
+    fun enterSelect() {
+        selectMode = true
+        selected = emptySet()
+    }
+
+    fun exitSelect() {
+        selectMode = false
+        selected = emptySet()
+    }
+
+    fun toggleSelect(pkg: String) {
+        selected = if (pkg in selected) selected - pkg else selected + pkg
+    }
+
+    fun selectAllVisible() {
+        selected = visible.map { it.pkg }.toSet()
+    }
+
+    /**
+     * 批量冻结 / 解冻。系统关键组件会被跳过并计入失败。
+     */
+    fun batchApply(freeze: Boolean) {
+        if (busy != null || !needShell()) return
+        val pkgs = selected.toList()
+        if (pkgs.isEmpty()) {
+            toast = "先选几个应用"
+            return
+        }
+        busy = "__batch__"
+        viewModelScope.launch {
+            var ok = 0
+            var skipped = 0
+            for (p in pkgs) {
+                val e = apps.firstOrNull { it.pkg == p } ?: continue
+                if (freeze && isCritical(e)) {
+                    skipped++
+                    continue
+                }
+                if (e.enabled == !freeze) {
+                    ok++
+                    continue
+                }
+                val r = if (freeze) Ops.freeze(p) else Ops.unfreeze(p)
+                if (r.ok) {
+                    ok++
+                    apps = apps.map { if (it.pkg == p) it.copy(enabled = !freeze) else it }
+                }
+            }
+            busy = null
+            toast = buildString {
+                append(if (freeze) "已冻结 $ok 个" else "已解冻 $ok 个")
+                if (skipped > 0) append("，跳过 $skipped 个关键组件")
+            }
+            exitSelect()
+        }
+    }
+    var showGuide by mutableStateOf(false)
+    /** 升级 / 激活界面 */
+    var showActivation by mutableStateOf(false)
+
+    /** 包被重新签名过（二次打包），此时拒绝一切特权操作 */
+    var tampered by mutableStateOf(false)
+        private set
+
+    // ---------- 卡密（仅 pro 版启用） ----------
+
+    var licensed by mutableStateOf(false)
+        private set
+    var activating by mutableStateOf(false)
+        private set
+    var licenseMsg by mutableStateOf<String?>(null)
+
+    val deviceCode: String by lazy {
+        License.deviceCode(getApplication(), repo.signatureDigest())
+    }
+
+    init {
+        refreshShizuku()
+        reload()
+        checkTamper()
+        licensed = License.isActive(getApplication())
+        verifyLicenseWithServer()
+    }
+
+    /**
+     * 服务端复核授权。
+     * 本地布尔值只是"上次已知状态"，真正的判定交给服务器；
+     * 断网时保留本地状态，不影响离线使用。
+     */
+    fun verifyLicenseWithServer() {
+        val app = getApplication<Application>()
+        val key = License.savedKey(app)
+        if (key.isEmpty()) return
+        viewModelScope.launch {
+            val r = runCatching {
+                val s = ThomeClient.establish(app, deviceCode)
+                ThomeClient.check(app, s, key).getOrThrow()
+            }
+            r.onSuccess { c ->
+                if (c.valid) {
+                    licensed = true
+                } else {
+                    License.clear(app)
+                    licensed = false
+                    licenseMsg = "授权已失效（${c.status}），请重新激活"
+                }
+            }
+        }
+    }
+
+    fun activateLicense(key: String) {
+        if (activating) return
+        if (key.isBlank()) {
+            licenseMsg = "请输入卡密"
+            return
+        }
+        activating = true
+        licenseMsg = null
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val device = deviceCode
+            val result = runCatching {
+                val session = ThomeClient.establish(app, device)
+                ThomeClient.activate(app, session, key.trim()).getOrThrow()
+            }
+            activating = false
+            result.onSuccess { exp ->
+                License.save(app, key.trim(), exp)
+                licensed = true
+                showActivation = false
+                toast = "授权成功"
+            }.onFailure { e ->
+                licenseMsg = e.message ?: "激活失败"
+            }
+        }
+    }
+
+    fun checkTamper() {
+        val sig = repo.signatureDigest()
+        // 取不到签名（长度不对）时不误判，交给正常流程
+        tampered = sig.length == 64 && !Guard.verified(sig)
+    }
+
+    // ---------- 派生数据 ----------
+
+    val visible: List<AppEntry>
+        get() {
+            val q = query.trim().lowercase()
+            return apps.filter { e ->
+                val pass = when (filter) {
+                    AppFilter.All -> true
+                    AppFilter.Frozen -> !e.enabled || e.suspended
+                    AppFilter.User -> !e.system
+                    AppFilter.System -> e.system
+                }
+                pass && (q.isEmpty() || e.label.lowercase().contains(q) || e.pkg.contains(q))
+            }
+        }
+
+    val frozenCount: Int get() = apps.count { !it.enabled || it.suspended }
+    val systemCount: Int get() = apps.count { it.system }
+    val userCount: Int get() = apps.count { !it.system }
+    val dangerCount: Int get() = perms.sumOf { it.grantedCount }
+
+    /** 发布版没有卡密，功能全开；测试版由 licensed 决定 */
+    val proUnlocked: Boolean get() = !BuildConfig.LICENSE_ENABLED || licensed
+
+    fun icon(pkg: String) = repo.icon(pkg)
+    fun signature() = repo.signatureDigest()
+
+    fun entry(pkg: String?): AppEntry? = pkg?.let { p -> apps.firstOrNull { it.pkg == p } }
+
+    /**
+     * 冻结这些包会让手机直接不可用：系统 UI、桌面、电话、设置、以及琥珀自己。
+     * 宁可少一个功能，也不能让用户把手机刷成砖。
+     */
+    private val criticalPkgs = setOf(
+        "android",
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.providers.settings",
+        "com.android.providers.telephony",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+    )
+
+    fun isCritical(e: AppEntry): Boolean =
+        e.pkg in criticalPkgs ||
+            e.pkg == getApplication<Application>().packageName ||
+            repo.isDefaultLauncher(e.pkg)
+
+    // ---------- Shizuku ----------
+
+    fun refreshShizuku() {
+        ready = Shell.ready()
+        granted = Shell.granted()
+        version = Shell.version()
+        uid = Shell.uid()
+    }
+
+    fun requestShizuku() {
+        Shell.requestPermission(0)
+    }
+
+    fun onShizukuChanged() {
+        refreshShizuku()
+        if (ready && !granted) requestShizuku()
+    }
+
+    fun onPermissionResult(ok: Boolean) {
+        refreshShizuku()
+        toast = if (ok) "Shizuku 授权成功" else "授权被拒绝"
+    }
+
+    // ---------- 数据加载 ----------
+
+    fun reload() {
+        loading = true
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { repo.load() }
+            apps = list
+            loading = false
+        }
+    }
+
+    fun scanPerms() {
+        if (scanning) return
+        scanning = true
+        viewModelScope.launch {
+            val source = apps
+            val out = withContext(Dispatchers.IO) {
+                source.mapNotNull { e ->
+                    val rows = repo.dangerousGranted(e.pkg)
+                    if (rows.any { it.granted }) PermApp(e.pkg, e.label, rows) else null
+                }
+            }
+            perms = out.sortedWith(compareByDescending<PermApp> { it.grantedCount }.thenBy { it.label })
+            scanning = false
+        }
+    }
+
+    // ---------- 操作 ----------
+
+    private fun needShell(): Boolean {
+        if (tampered) {
+            toast = "签名校验失败，已停止特权操作"
+            return false
+        }
+        if (!Shell.granted()) {
+            toast = "先给琥珀 Shizuku 授权"
+            refreshShizuku()
+            return false
+        }
+        return true
+    }
+
+    fun toggleFreeze(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        if (!e.enabled && isCritical(e)) {
+            toast = "${e.label} 是系统关键组件，已阻止冻结"
+            return
+        }
+        busy = e.pkg
+        viewModelScope.launch {
+            val willEnable = !e.enabled
+            val r: CmdResult = if (willEnable) Ops.unfreeze(e.pkg) else Ops.freeze(e.pkg)
+            busy = null
+            if (r.ok) {
+                apps = apps.map { if (it.pkg == e.pkg) it.copy(enabled = willEnable) else it }
+                toast = if (willEnable) "已解冻 · ${e.label}" else "已冻结 · ${e.label}"
+            } else {
+                toast = "失败（${r.code}）· ${r.output.lineSequence().firstOrNull() ?: ""}".take(70)
+            }
+        }
+    }
+
+    fun forceStop(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val r = Ops.forceStop(e.pkg)
+            busy = null
+            toast = if (r.ok) "已停止 · ${e.label}" else "失败（${r.code}）"
+        }
+    }
+
+    fun restrictBackground(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val r = Ops.appops(e.pkg, "RUN_IN_BACKGROUND", "ignore")
+            busy = null
+            toast = if (r.ok) "已禁止后台运行 · ${e.label}" else "失败（${r.code}）"
+        }
+    }
+
+    fun revokeAll(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val rows = withContext(Dispatchers.IO) { repo.dangerousGranted(e.pkg) }.filter { it.granted }
+            var okCount = 0
+            for (row in rows) {
+                if (Ops.revoke(e.pkg, row.perm).ok) okCount++
+            }
+            busy = null
+            toast = "撤销 $okCount/${rows.size} 项权限"
+            scanPerms()
+        }
+    }
+
+    fun revokeOne(permApp: PermApp, perm: String) {
+        if (busy != null || !needShell()) return
+        busy = permApp.pkg
+        viewModelScope.launch {
+            val r = Ops.revoke(permApp.pkg, perm)
+            busy = null
+            if (r.ok) {
+                perms = perms.map { p ->
+                    if (p.pkg != permApp.pkg) p
+                    else p.copy(rows = p.rows.map { if (it.perm == perm) it.copy(granted = false) else it })
+                }.filter { it.grantedCount > 0 }
+                toast = "已撤销 ${perm.substringAfterLast('.')}"
+            } else {
+                toast = "该权限无法由 shell 撤销"
+            }
+        }
+    }
+
+    fun clearData(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val r = Ops.clearData(e.pkg)
+            busy = null
+            toast = if (r.ok) "已清除数据 · ${e.label}" else "失败（${r.code}）"
+        }
+    }
+
+    fun killAll() {
+        if (busy != null || !needShell()) return
+        busy = "__all__"
+        viewModelScope.launch {
+            val r = Ops.killBackground()
+            busy = null
+            toast = if (r.ok) "已回收后台进程" else "失败（${r.code}）"
+        }
+    }
+
+    fun trimCaches() {
+        if (busy != null || !needShell()) return
+        busy = "__all__"
+        viewModelScope.launch {
+            val r = Ops.trimCaches()
+            busy = null
+            toast = if (r.ok) "已丢弃应用缓存" else "失败（${r.code}）"
+        }
+    }
+
+    fun copy(text: String) {
+        val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("amber", text))
+        toast = "已复制到剪贴板"
+    }
+
+    fun go(target: Tab, preset: AppFilter? = null) {
+        if (preset != null) filter = preset
+        tab = target
+    }
+}
