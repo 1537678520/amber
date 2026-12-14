@@ -1,5 +1,7 @@
 package dev.amber.control.core
 
+import android.content.Context
+
 /**
  * 面向业务的命令封装。
  *
@@ -56,6 +58,55 @@ object Ops {
         if (!Shell.valid(pkg) || !Shell.valid(op) || !Shell.valid(mode)) return denied("appops")
         val cmd = Guard.appopsCmd(pkg, op, mode) ?: return noNative("appops")
         return Shell.run(cmd)
+    }
+
+    /** 挂起：应用保留数据，但系统层面视为不可用 */
+    suspend fun suspendApp(pkg: String): CmdResult {
+        if (!Shell.valid(pkg)) return denied("suspend")
+        val cmd = Guard.suspendCmd(pkg) ?: return noNative("suspend")
+        return Shell.run(cmd)
+    }
+
+    suspend fun unsuspendApp(pkg: String): CmdResult {
+        if (!Shell.valid(pkg)) return denied("unsuspend")
+        val cmd = Guard.unsuspendCmd(pkg) ?: return noNative("unsuspend")
+        return Shell.run(cmd)
+    }
+
+    /** 当前所有进程的包名（用于判断是否正在运行） */
+    suspend fun runningPackages(): Set<String> {
+        val cmd = Guard.psCmd() ?: return emptySet()
+        val out = Shell.run(cmd, 20_000).output
+        return out.lineSequence()
+            .map { it.trim() }
+            .filter { it.contains('.') && !it.startsWith("PID") }
+            .map { it.substringBefore(':') }
+            .filter { Shell.valid(it) }
+            .toSet()
+    }
+
+    /** 当前前台应用的包名，取不到返回 null */
+    suspend fun foregroundPackage(): String? {
+        val cmd = Guard.topActivityCmd() ?: return null
+        val out = Shell.run(cmd, 15_000).output
+        val m = Regex("([a-zA-Z][a-zA-Z0-9_.]+)/[a-zA-Z0-9_.]+")
+            .findAll(out)
+            .map { it.groupValues[1] }
+            .lastOrNull()
+        return m?.takeIf { Shell.valid(it) }
+    }
+
+    /** 到点的延时任务；没有需要执行的返回时也返回 0 表示无操作 */
+    suspend fun runDueSchedules(ctx: Context): Int {
+        val now = System.currentTimeMillis()
+        var n = 0
+        for ((pkg, at, freeze) in NextRun.all(ctx)) {
+            if (at > now) continue
+            val ok = if (freeze) freeze(pkg).ok else unfreeze(pkg).ok
+            if (ok) n++
+            NextRun.remove(ctx, pkg)
+        }
+        return n
     }
 
     /** 读取某个 AppOps 的当前状态，返回原始输出 */

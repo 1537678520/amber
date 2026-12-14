@@ -10,6 +10,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        dev.amber.control.i18n.Locale_.load(this)
         installIntegrityProbe()
     }
 

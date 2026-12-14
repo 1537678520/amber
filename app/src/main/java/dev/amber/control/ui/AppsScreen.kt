@@ -138,6 +138,32 @@ fun AppsScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(8.dp))
 
+        // 标签筛选
+        val tagRow = vm.tags.keys.sorted()
+        if (tagRow.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    FilterChip(
+                        text = L("全部", "All"),
+                        selected = vm.activeTag == null,
+                        onClick = { vm.activeTag = null },
+                    )
+                }
+                items(tagRow.size) { i ->
+                    val t = tagRow[i]
+                    FilterChip(
+                        text = "$t ${vm.tags[t]?.size ?: 0}",
+                        selected = vm.activeTag == t,
+                        onClick = { vm.activeTag = if (vm.activeTag == t) null else t },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         if (!vm.loading && vm.apps.size <= 2) {
             Row(
                 Modifier

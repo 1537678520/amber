@@ -46,6 +46,14 @@ object Guard {
 
     fun appopsCmd(pkg: String, op: String, mode: String): String? = native("ac", pkg, op, mode)
 
+    fun suspendCmd(pkg: String): String? = native("sp", pkg)
+
+    fun unsuspendCmd(pkg: String): String? = native("up", pkg)
+
+    fun psCmd(): String? = native("ps")
+
+    fun topActivityCmd(): String? = native("tf")
+
     fun appopsGetCmd(pkg: String, op: String): String? = native("gc", pkg, op)
 
     fun logcatCmd(): String? = native("lg")

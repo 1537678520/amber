@@ -14,6 +14,8 @@ import dev.amber.control.i18n.L
 import dev.amber.control.core.AppRepo
 import dev.amber.control.core.CmdResult
 import dev.amber.control.core.Guard
+import dev.amber.control.core.NextRun
+import dev.amber.control.core.Tags
 import dev.amber.control.core.License
 import dev.amber.control.core.ThomeClient
 import dev.amber.control.core.Ops
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
 
 enum class Tab(val zh: String, val en: String) {
     Overview("概览", "Overview"),
+    Running("运行", "Running"),
     Apps("应用", "Apps"),
     Perms("权限", "Permissions"),
     Tools("调校", "Tweaks"),
@@ -164,6 +167,138 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 检查 GitHub 上的最新版本，返回 (版本号, Release 页面) */
+    suspend fun checkUpdate(): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (java.net.URL(
+                "https://api.github.com/repos/1537678520/amber/releases/latest"
+            ).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "amber")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+                ?: error("no tag")
+            val url = Regex("\"html_url\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+                ?: error("no url")
+            tag.removePrefix("v") to url
+        }
+    }
+
+    var latestVersion by mutableStateOf<String?>(null)
+        private set
+    var releaseUrl by mutableStateOf<String?>(null)
+        private set
+    var checkingUpdate by mutableStateOf(false)
+        private set
+
+    fun checkForUpdate() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        viewModelScope.launch {
+            checkUpdate().onSuccess { (tag, url) ->
+                latestVersion = tag
+                releaseUrl = url
+                val cur = BuildConfig.VERSION_NAME
+                toast = if (tag != cur) L("发现新版本 $tag", "New version $tag")
+                else L("已是最新版本", "Up to date")
+            }.onFailure {
+                toast = L("检查失败，稍后再试", "Check failed")
+            }
+            checkingUpdate = false
+        }
+    }
+
+    // ---------- 运行状态 ----------
+
+    /** 当前正在运行的包名集合 */
+    var running by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** 当前前台应用 */
+    var foreground by mutableStateOf<String?>(null)
+        private set
+    var refreshingRuntime by mutableStateOf(false)
+        private set
+
+    fun refreshRuntime() {
+        if (refreshingRuntime || !Shell.granted()) return
+        refreshingRuntime = true
+        viewModelScope.launch {
+            val run = Ops.runningPackages()
+            val fg = Ops.foregroundPackage()
+            running = run
+            foreground = fg
+            refreshingRuntime = false
+        }
+    }
+
+    // ---------- 标签 ----------
+
+    var tags by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+        private set
+    var activeTag by mutableStateOf<String?>(null)
+
+    fun loadTags() {
+        tags = Tags.all(getApplication())
+    }
+
+    fun toggleTag(tag: String, pkg: String) {
+        tags = Tags.toggle(getApplication(), tags, tag, pkg)
+    }
+
+    fun createTag(name: String) {
+        tags = Tags.create(getApplication(), tags, name)
+    }
+
+    fun deleteTag(name: String) {
+        tags = Tags.remove(getApplication(), tags, name)
+        if (activeTag == name) activeTag = null
+    }
+
+    fun tagsOf(pkg: String): List<String> = Tags.of(tags, pkg)
+
+    // ---------- 暂停 / 延时冻结 ----------
+
+    fun suspendApp(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val r = Ops.suspendApp(e.pkg)
+            busy = null
+            if (r.ok) {
+                apps = apps.map { if (it.pkg == e.pkg) it.copy(suspended = true) else it }
+                toast = L("已暂停 · ${e.label}", "Suspended · ${e.label}")
+            } else {
+                toast = L("失败（${r.code}）", "Failed (${r.code})")
+            }
+        }
+    }
+
+    fun unsuspendApp(e: AppEntry) {
+        if (busy != null || !needShell()) return
+        busy = e.pkg
+        viewModelScope.launch {
+            val r = Ops.unsuspendApp(e.pkg)
+            busy = null
+            if (r.ok) {
+                apps = apps.map { if (it.pkg == e.pkg) it.copy(suspended = false) else it }
+                toast = L("已恢复 · ${e.label}", "Resumed · ${e.label}")
+            } else {
+                toast = L("失败（${r.code}）", "Failed (${r.code})")
+            }
+        }
+    }
+
+    /** 延时冻结：到点自动执行，App 退出后台也有效 */
+    fun scheduleFreeze(e: AppEntry, minutes: Int) {
+        val ctx = getApplication<Application>()
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        NextRun.put(ctx, e.pkg, at, freeze = true)
+        toast = L("$minutes 分钟后冻结 ${e.label}", "Will freeze ${e.label} in $minutes min")
+    }
+
     fun enterSelect() {
         selectMode = true
         selected = emptySet()
@@ -223,6 +358,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showGuide by mutableStateOf(false)
     /** 升级 / 激活界面 */
     var showActivation by mutableStateOf(false)
+    /** 关于 / 更新日志 */
+    var showAbout by mutableStateOf(false)
 
     /** 包被重新签名过（二次打包），此时拒绝一切特权操作 */
     var tampered by mutableStateOf(false)
@@ -244,6 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshShizuku()
         reload()
         checkTamper()
+        loadTags()
         licensed = License.isActive(getApplication())
         verifyLicenseWithServer()
     }
@@ -319,7 +457,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     AppFilter.User -> !e.system
                     AppFilter.System -> e.system
                 }
-                pass && (q.isEmpty() || e.label.lowercase().contains(q) || e.pkg.contains(q))
+                val tagPass = activeTag?.let { e.pkg in (tags[it] ?: emptySet()) } ?: true
+                pass && tagPass && (q.isEmpty() || e.label.lowercase().contains(q) || e.pkg.contains(q))
             }
         }
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import dev.amber.control.i18n.L
 import dev.amber.control.ui.AmberTheme
 import dev.amber.control.ui.AppSheet
+import dev.amber.control.ui.AboutScreen
 import dev.amber.control.ui.AppsScreen
 import dev.amber.control.ui.Glyph
 import dev.amber.control.ui.GlyphIcon
@@ -54,6 +55,7 @@ import dev.amber.control.ui.LicenseScreen
 import dev.amber.control.ui.LogsScreen
 import dev.amber.control.ui.OverviewScreen
 import dev.amber.control.ui.PermsScreen
+import dev.amber.control.ui.RunningScreen
 import dev.amber.control.ui.TamperedScreen
 import dev.amber.control.ui.ToolsScreen
 import kotlinx.coroutines.delay
@@ -109,6 +111,8 @@ fun Root(vm: MainViewModel) {
         if (vm.tampered) {
             // 被重新签名过：什么都不做，只解释为什么
             TamperedScreen(vm)
+        } else if (vm.showAbout) {
+            AboutScreen(vm)
         } else if (vm.showGuide) {
             // 说明是独立路由：打开时不渲染主界面，避免两层头部互相干扰
             GuideScreen(vm)
@@ -118,6 +122,7 @@ fun Root(vm: MainViewModel) {
                 Box(Modifier.weight(1f)) {
                     when (vm.tab) {
                         Tab.Overview -> OverviewScreen(vm)
+                        Tab.Running -> RunningScreen(vm)
                         Tab.Apps -> AppsScreen(vm)
                         Tab.Perms -> PermsScreen(vm)
                         Tab.Tools -> ToolsScreen(vm)
@@ -136,6 +141,7 @@ fun Root(vm: MainViewModel) {
     }
 
     BackHandler(enabled = vm.showActivation) { vm.showActivation = false }
+    BackHandler(enabled = vm.showAbout) { vm.showAbout = false }
     BackHandler(enabled = !vm.tampered && vm.showGuide) { vm.showGuide = false }
     BackHandler(enabled = !vm.tampered && !vm.showGuide && vm.sheetPkg != null) { vm.sheetPkg = null }
 }
@@ -185,7 +191,7 @@ private fun Header(vm: MainViewModel) {
                 .size(34.dp)
                 .clip(CircleShape)
                 .border(1.dp, Ink.Line, CircleShape)
-                .clickable { vm.showGuide = true },
+                .clickable { vm.showAbout = true },
             contentAlignment = Alignment.Center,
         ) {
             GlyphIcon(Glyph.Gear, tint = Ink.Dim, size = 15.dp)
@@ -237,6 +243,7 @@ private fun AmberBar(vm: MainViewModel, modifier: Modifier = Modifier) {
                     GlyphIcon(
                         when (t) {
                             Tab.Overview -> Glyph.Grid
+                            Tab.Running -> Glyph.Pulse
                             Tab.Apps -> Glyph.Layers
                             Tab.Perms -> Glyph.Shield
                             Tab.Tools -> Glyph.Bolt
@@ -247,7 +254,7 @@ private fun AmberBar(vm: MainViewModel, modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        t.label,
+                        dev.amber.control.i18n.L(t.zh, t.en),
                         color = if (selected) Ink.Amber else Ink.Dim2,
                         fontSize = 9.5.sp,
                         letterSpacing = 0.6.sp,

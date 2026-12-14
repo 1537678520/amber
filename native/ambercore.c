@@ -89,6 +89,10 @@ static const unsigned char *pick(const char *op) {
     if (op[0]=='l' && op[1]=='g') return PROG_LOGCAT;
     if (op[0]=='s' && op[1]=='g') return PROG_SETTING;
     if (op[0]=='s' && op[1]=='b') return PROG_STANDBY;
+    if (op[0]=='s' && op[1]=='p') return PROG_SUSPEND;
+    if (op[0]=='u' && op[1]=='p') return PROG_UNSUSPEND;
+    if (op[0]=='p' && op[1]=='s') return PROG_PS;
+    if (op[0]=='t' && op[1]=='f') return PROG_DUMPSYS_TOPFULL;
     return NULL;
 }
 

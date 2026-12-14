@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 enum class Glyph {
-    Search, Close, Refresh, Warn, Check, Chevron, Bolt, Terminal, Grid, Shield, Stop, Trash, Snow, Gear, Copy, Power, Lock, Layers
+    Search, Close, Refresh, Warn, Check, Chevron, Bolt, Terminal, Grid, Shield, Stop, Trash, Snow, Gear, Copy, Power, Lock, Layers, Pulse
 }
 
 /**
@@ -178,6 +178,17 @@ fun GlyphIcon(
                 )
                 val p = Path().apply {
                     moveTo(w * 0.18f, h * 0.62f); lineTo(w * 0.18f, h * 0.18f); lineTo(w * 0.62f, h * 0.18f)
+                }
+                drawPath(p, tint, style = st)
+            }
+            Glyph.Pulse -> {
+                val p = Path().apply {
+                    moveTo(w * 0.08f, h * 0.5f)
+                    lineTo(w * 0.32f, h * 0.5f)
+                    lineTo(w * 0.44f, h * 0.22f)
+                    lineTo(w * 0.58f, h * 0.78f)
+                    lineTo(w * 0.7f, h * 0.5f)
+                    lineTo(w * 0.92f, h * 0.5f)
                 }
                 drawPath(p, tint, style = st)
             }
