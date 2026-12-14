@@ -64,6 +64,9 @@ Download from [Releases](https://github.com/1537678520/amber/releases/latest).
 | 批量冻结 | 多选后一次处理，系统关键组件自动跳过 |
 | 权限审计 | 列出所有持有危险权限的应用，逐项撤销 |
 | AppOps 开关 | 读取剪贴板 / 后台弹出 / 应用列表 / 后台运行 |
+| 运行状态 | 前台 / 后台应用列表，支持分屏与双开 |
+| 暂停 / 延时 | `pm suspend`，可设定时间后自动执行 |
+| 标签分组 | 自定义标签，按组筛选 |
 | 待机分组 | `active` / `working_set` / `frequent` / `rare` / `restricted` |
 | 调校 | 动画缩放 0.5x~1.5x，应用内抓取 logcat |
 | 命令留痕 | 每次调用的原文、退出码、耗时，失败也照记 |

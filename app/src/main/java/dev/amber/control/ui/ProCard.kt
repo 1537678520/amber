@@ -1,5 +1,6 @@
 package dev.amber.control.ui
 
+import dev.amber.control.i18n.L
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn

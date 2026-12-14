@@ -11,11 +11,25 @@ object NextRun {
 
     private const val PREF = "amber_next_run"
 
+    const val MODE_FREEZE = 1
+    const val MODE_SUSPEND = 2
+
+    fun putSuspend(ctx: Context, pkg: String, atMillis: Long) {
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("t:$pkg", atMillis)
+            .putInt("m:$pkg", MODE_SUSPEND)
+            .apply()
+    }
+
+    fun modeOf(ctx: Context, pkg: String): Int =
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt("m:$pkg", MODE_FREEZE)
+
     fun put(ctx: Context, pkg: String, atMillis: Long, freeze: Boolean) {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
             .edit()
             .putLong("t:$pkg", atMillis)
-            .putBoolean("f:$pkg", freeze)
+            .putInt("m:$pkg", if (freeze) MODE_FREEZE else MODE_FREEZE)
             .apply()
     }
 
@@ -33,6 +47,6 @@ object NextRun {
 
     fun remove(ctx: Context, pkg: String) {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-            .edit().remove("t:$pkg").remove("f:$pkg").apply()
+            .edit().remove("t:$pkg").remove("f:$pkg").remove("m:$pkg").apply()
     }
 }

@@ -86,14 +86,21 @@ object Ops {
     }
 
     /** 当前前台应用的包名，取不到返回 null */
-    suspend fun foregroundPackage(): String? {
-        val cmd = Guard.topActivityCmd() ?: return null
+    /**
+     * 当前处于前台的应用，可能有多个（分屏、双开、画中画）。
+     * 用 dumpsys activity 里的 topResumedActivity + mResumedActivity 一起取，
+     * 比只看一个字段更全。
+     */
+    suspend fun foregroundPackages(): List<String> {
+        val cmd = Guard.topActivityCmd() ?: return emptyList()
         val out = Shell.run(cmd, 15_000).output
-        val m = Regex("([a-zA-Z][a-zA-Z0-9_.]+)/[a-zA-Z0-9_.]+")
-            .findAll(out)
-            .map { it.groupValues[1] }
-            .lastOrNull()
-        return m?.takeIf { Shell.valid(it) }
+        val pkgRe = Regex("([a-zA-Z][a-zA-Z0-9_.]+)/[a-zA-Z0-9_.]+")
+        return out.lineSequence()
+            .filter { it.contains("ResumedActivity") }
+            .flatMap { line -> pkgRe.findAll(line).map { it.groupValues[1] } }
+            .filter { Shell.valid(it) }
+            .distinct()
+            .toList()
     }
 
     /** 到点的延时任务；没有需要执行的返回时也返回 0 表示无操作 */
@@ -102,7 +109,9 @@ object Ops {
         var n = 0
         for ((pkg, at, freeze) in NextRun.all(ctx)) {
             if (at > now) continue
-            val ok = if (freeze) freeze(pkg).ok else unfreeze(pkg).ok
+            val mode = NextRun.modeOf(ctx, pkg)
+            val ok = if (mode == NextRun.MODE_SUSPEND) suspendApp(pkg).ok
+            else if (freeze) freeze(pkg).ok else unfreeze(pkg).ok
             if (ok) n++
             NextRun.remove(ctx, pkg)
         }

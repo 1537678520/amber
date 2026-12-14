@@ -1,5 +1,6 @@
 package dev.amber.control.ui
 
+import dev.amber.control.i18n.L
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,7 +82,7 @@ fun PermsScreen(vm: MainViewModel) {
             if (vm.perms.isEmpty() && !vm.scanning) {
                 item {
                     Panel(padding = 18.dp) {
-                        Text("没有可展示的授权记录", color = Ink.Text, fontSize = 14.sp)
+                        Text(L("没有可展示的授权记录", "No permissions to show"), color = Ink.Text, fontSize = 14.sp)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "先点右上角刷新，或到「应用」里撤销某项权限后再回来。",
@@ -173,7 +174,7 @@ private fun PermCard(vm: MainViewModel, p: PermApp, open: Boolean, onToggle: () 
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        if (vm.busy == p.pkg) "…" else "撤销",
+                        if (vm.busy == p.pkg) "…" else L("撤销", "Revoke"),
                         color = Ink.Amber,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,

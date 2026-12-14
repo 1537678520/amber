@@ -29,7 +29,7 @@ PROGRAMS = {
     "STANDBY": ["am ", "set", "-st", "and", "by-", "buc", "ket", " ", "{0}", " ", "{1}"],
     "SUSPEND": ["pm ", "sus", "pen", "d ", "--u", "ser", " 0 ", "{0}"],
     "UNSUSPEND": ["pm ", "uns", "usp", "end", " ", "{0}"],
-    "PS": ["ps ", "-A", " -o", " PI", "D,", "NAM", "E |", " aw", "k ", "'{", "print", " $1", " \"", "\" ", "$2", "'"],
+    "PS": ["ps ", "-A", " -o", " NA", "ME"],
     "DUMPSYS_TOPFULL": ["dum", "psy", "s a", "cti", "vit", "y a", "cti", "vit", "ies", " | ", "gre", "p ", "-E", " 'm", "Res", "ume", "dA", "cti", "vit", "y=|", "top", "Res", "ume", "dA", "cti", "vit", "y='"],
     "APPGET": ["app", "ops", " ge", "t ", "{0}", " ", "{1}"],
     "APPOPS": ["app", "ops", " se", "t ", "{0}", " ", "{1}", " ", "{2}"],

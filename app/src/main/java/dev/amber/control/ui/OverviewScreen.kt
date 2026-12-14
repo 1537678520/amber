@@ -1,5 +1,6 @@
 package dev.amber.control.ui
 
+import dev.amber.control.i18n.L
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,17 +48,17 @@ fun OverviewScreen(vm: MainViewModel) {
         item { StatsPanel(vm) }
         item {
             Spacer(Modifier.height(2.dp))
-            Caps("快捷操作")
+            Caps(L("快捷操作", "QUICK ACTIONS"))
         }
         item { QuickGrid(vm) }
         item { ProCard(vm) }
         item {
             Spacer(Modifier.height(2.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Caps("最近操作")
+                Caps(L("最近操作", "RECENT"))
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "全部",
+                    L("全部", "All"),
                     color = Ink.Dim,
                     fontSize = 11.sp,
                     modifier = Modifier.clickable { vm.tab = Tab.Logs },
@@ -67,9 +68,9 @@ fun OverviewScreen(vm: MainViewModel) {
         if (logs.isEmpty()) {
             item {
                 Panel {
-                    Text("还没有执行过命令。", color = Ink.Dim, fontSize = 13.sp)
+                    Text(L("还没有执行过命令。", "No commands yet."), color = Ink.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text("冻结、清理、撤销权限都会在这里留痕。", color = Ink.Dim2, fontSize = 11.sp)
+                    Text(L("冻结、清理、撤销权限都会在这里留痕。", "Freezing and cleanup are logged here."), color = Ink.Dim2, fontSize = 11.sp)
                 }
             }
         } else {
@@ -113,10 +114,10 @@ fun OverviewScreen(vm: MainViewModel) {
                 GlyphIcon(Glyph.Terminal, tint = Ink.Dim, size = 16.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("使用说明", color = Ink.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text(L("使用说明", "User guide"), color = Ink.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "原理、每个按钮做什么、出问题怎么查",
+                        L("原理、每个按钮做什么、出问题怎么查", "How it works and troubleshooting"),
                         color = Ink.Dim2,
                         fontSize = 10.5.sp,
                     )
@@ -132,10 +133,10 @@ private fun LinkPanel(vm: MainViewModel) {
     val connected = vm.ready && vm.granted
     Panel(padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Caps("Shizuku 特权通道")
+            Caps(L("Shizuku 特权通道", "SHIZUKU CHANNEL"))
             Spacer(Modifier.weight(1f))
             Pill(
-                text = if (connected) "已连接" else if (vm.ready) "待授权" else "未运行",
+                text = if (connected) L("已连接", "Connected") else if (vm.ready) L("待授权", "Not granted") else L("未运行", "Not running"),
                 color = when {
                     connected -> Ink.Green
                     vm.ready -> Ink.Amber
@@ -161,9 +162,9 @@ private fun LinkPanel(vm: MainViewModel) {
         Spacer(Modifier.height(6.dp))
         Text(
             when {
-                connected -> "Shizuku API ${vm.version} · 命令经 ADB 身份执行，不写入系统分区"
-                vm.ready -> "已检测到 Shizuku 服务，需要你手动授予琥珀权限"
-                else -> "需要先安装并启动 Shizuku，或在开发者选项里通过 ADB 启动服务"
+                connected -> L("Shizuku API ${vm.version} · 命令经 ADB 身份执行，不写入系统分区", "Shizuku API ${vm.version} · commands run as ADB identity, nothing written to system partitions")
+                vm.ready -> L("已检测到 Shizuku 服务，需要你手动授予琥珀权限", "Shizuku is running. Grant Amber permission manually.")
+                else -> L("需要先安装并启动 Shizuku，或在开发者选项里通过 ADB 启动服务", "Install and start Shizuku first, or start it via ADB from Developer options.")
             },
             color = Ink.Dim,
             fontSize = 11.5.sp,
@@ -173,14 +174,14 @@ private fun LinkPanel(vm: MainViewModel) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton(
-                    text = if (vm.ready) "请求授权" else "打开 Shizuku",
+                    text = if (vm.ready) L("请求授权", "Grant") else L("打开 Shizuku", "Open Shizuku"),
                     onClick = {
                         if (vm.ready) vm.requestShizuku() else openShizuku(vm)
                     },
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    "下载 Shizuku →",
+                    L("下载 Shizuku →", "Get Shizuku →"),
                     color = Ink.Amber,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -192,7 +193,7 @@ private fun LinkPanel(vm: MainViewModel) {
         } else {
             Spacer(Modifier.height(12.dp))
             Text(
-                "下载 Shizuku →",
+                L("下载 Shizuku →", "Get Shizuku →"),
                 color = Ink.Dim2,
                 fontSize = 11.sp,
                 modifier = Modifier
@@ -206,13 +207,13 @@ private fun LinkPanel(vm: MainViewModel) {
 @Composable
 private fun StatsPanel(vm: MainViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MiniStat("已冻结", vm.frozenCount.toString(), Ink.Amber, Modifier.weight(1f)) {
+        MiniStat(L("已冻结", "Frozen"), vm.frozenCount.toString(), Ink.Amber, Modifier.weight(1f)) {
             vm.go(Tab.Apps, AppFilter.Frozen)
         }
-        MiniStat("系统应用", vm.systemCount.toString(), Ink.Text, Modifier.weight(1f)) {
+        MiniStat(L("系统应用", "System apps"), vm.systemCount.toString(), Ink.Text, Modifier.weight(1f)) {
             vm.go(Tab.Apps, AppFilter.System)
         }
-        MiniStat("危险授权", vm.dangerCount.toString(), Ink.Text, Modifier.weight(1f)) {
+        MiniStat(L("危险授权", "Risky grants"), vm.dangerCount.toString(), Ink.Text, Modifier.weight(1f)) {
             vm.go(Tab.Perms)
             vm.scanPerms()
         }
@@ -252,14 +253,14 @@ private fun QuickGrid(vm: MainViewModel) {
     val busyAll = vm.busy == "__all__"
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickTile("清理后台", "回收全部后台进程", Glyph.Bolt, Modifier.weight(1f), busyAll) { vm.killAll() }
-            QuickTile("丢弃缓存", "清空各应用缓存区", Glyph.Snow, Modifier.weight(1f), busyAll) { vm.trimCaches() }
+            QuickTile(L("清理后台", "Clear background"), L("回收全部后台进程", "Kill all background processes"), Glyph.Bolt, Modifier.weight(1f), busyAll) { vm.killAll() }
+            QuickTile(L("丢弃缓存", "Trim caches"), L("清空各应用缓存区", "Clear all app caches"), Glyph.Snow, Modifier.weight(1f), busyAll) { vm.trimCaches() }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickTile("冻结管理", "${vm.frozenCount} 个已封存", Glyph.Stop, Modifier.weight(1f), false) {
+            QuickTile(L("冻结管理", "Frozen apps"), L("${vm.frozenCount} 个已封存", "${vm.frozenCount} frozen"), Glyph.Stop, Modifier.weight(1f), false) {
                 vm.go(Tab.Apps, AppFilter.Frozen)
             }
-            QuickTile("权限审计", "审计危险授权", Glyph.Shield, Modifier.weight(1f), false) {
+            QuickTile(L("权限审计", "Permission audit"), L("审计危险授权", "Audit risky grants"), Glyph.Shield, Modifier.weight(1f), false) {
                 vm.go(Tab.Perms); vm.scanPerms()
             }
         }
@@ -298,7 +299,7 @@ private fun QuickTile(
             Text(title, color = Ink.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             Text(
-                if (busy) "执行中…" else sub,
+                if (busy) L("执行中…", "Working…") else sub,
                 color = Ink.Dim2,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -326,6 +327,6 @@ private fun openShizuku(vm: MainViewModel) {    val app = dev.amber.control.App.
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { app.startActivity(intent) }
     } else {
-        vm.toast = "没有检测到 Shizuku，请先安装"
+        vm.toast = L("没有检测到 Shizuku，请先安装", "Shizuku not found, install it first")
     }
 }

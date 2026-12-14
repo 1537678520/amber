@@ -62,7 +62,7 @@ fun AboutScreen(vm: MainViewModel) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("琥珀 Amber", color = Ink.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(L("琥珀 Amber", "Amber"), color = Ink.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             L("基于 Shizuku 的应用冻结工具", "App freezer built on Shizuku"),
@@ -141,36 +141,6 @@ fun AboutScreen(vm: MainViewModel) {
                         L("切换立即生效，不需要重启", "Takes effect immediately, no restart"),
                         color = Ink.Dim2, fontSize = 10.sp,
                     )
-                }
-            }
-
-            item { Caps(L("更新日志", "CHANGELOG")) }
-
-            items(Changelog.all.size) { i ->
-                val r = Changelog.all[i]
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(Ink.Surface).border(1.dp, Ink.Line, RoundedCornerShape(14.dp))
-                        .padding(14.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "v${r.version}", color = Ink.Amber, fontSize = 12.5.sp,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(r.date, color = Ink.Dim2, fontSize = 10.sp)
-                        Spacer(Modifier.weight(1f))
-                        if (i == 0) Pill("NEW", Ink.Amber, bg = Ink.AmberSoft)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    r.items.forEach { (zh, en) ->
-                        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.Top) {
-                            Box(Modifier.padding(top = 6.dp).size(4.dp).clip(CircleShape).background(Ink.Amber))
-                            Spacer(Modifier.width(8.dp))
-                            Text(L(zh, en), color = Ink.Dim, fontSize = 11.5.sp, lineHeight = 17.sp)
-                        }
-                    }
                 }
             }
 

@@ -1,5 +1,6 @@
 package dev.amber.control.ui
 
+import dev.amber.control.i18n.L
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

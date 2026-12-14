@@ -1,5 +1,6 @@
 package dev.amber.control.ui
 
+import dev.amber.control.i18n.L
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +56,7 @@ fun LogsScreen(vm: MainViewModel) {
                 )
             }
             Text(
-                "清空",
+                L("清空", "Clear"),
                 color = Ink.Dim,
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -70,7 +71,7 @@ fun LogsScreen(vm: MainViewModel) {
         if (logs.isEmpty()) {
             Column(Modifier.padding(20.dp)) {
                 Panel(padding = 18.dp) {
-                    Text("空的终端", color = Ink.Text, fontSize = 14.sp)
+                    Text(L("空的终端", "Empty terminal"), color = Ink.Text, fontSize = 14.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "每一次冻结、授权、清理都会作为一条命令记录在这里，包括失败与退出码。",

@@ -38,11 +38,10 @@ import dev.amber.control.i18n.L
 fun RunningScreen(vm: MainViewModel) {
     LaunchedEffect(Unit) { vm.refreshRuntime() }
 
-    val fg = vm.foreground
-    val fgEntry = vm.entry(fg)
-    val background = (vm.running - setOfNotNull(fg)).mapNotNull { p -> vm.entry(p) }
+    val fgList = vm.foregrounds
+    val fgSet = fgList.toSet()
+    val background = (vm.running - fgSet).mapNotNull { p -> vm.entry(p) }
         .sortedBy { it.label }
-    val fgLabel = fgEntry?.label ?: fg
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -78,32 +77,37 @@ fun RunningScreen(vm: MainViewModel) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (fgLabel != null) {
-                item {
+            if (fgList.isNotEmpty()) {
+                items(fgList, key = { "fg-$it" }) { pkg ->
+                    val e = vm.entry(pkg)
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                             .background(Ink.AmberSoft)
                             .border(1.dp, Ink.Amber.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                            .padding(16.dp),
+                            .padding(14.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(Ink.Amber))
                             Spacer(Modifier.width(8.dp))
-                            Caps(L("当前前台", "FOREGROUND"), Ink.Amber)
+                            Caps(
+                                if (fgList.size > 1) L("前台 ${fgList.indexOf(pkg) + 1}", "FOREGROUND ${fgList.indexOf(pkg) + 1}")
+                                else L("当前前台", "FOREGROUND"),
+                                Ink.Amber,
+                            )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIconOf(vm, fg!!, 40)
+                            AppIconOf(vm, pkg, 38)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    fgLabel, color = Ink.Text, fontSize = 15.sp,
+                                    e?.label ?: pkg, color = Ink.Text, fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Medium, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(3.dp))
                                 Text(
-                                    fg, color = Ink.Dim2, fontSize = 10.sp,
+                                    pkg, color = Ink.Dim2, fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

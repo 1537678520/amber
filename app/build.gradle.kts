@@ -29,7 +29,7 @@ android {
         applicationId = "dev.amber.control"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
+        versionCode = 4
         versionName = "1.4.0"
 
         val secret = loadSecret()

@@ -40,8 +40,27 @@ val Tab.label: String get() = dev.amber.control.i18n.L(zh, en)
 enum class AppFilter(val zh: String, val en: String) {
     All("全部", "All"),
     Frozen("已冻结", "Frozen"),
+    PendingFreeze("待冻结", "Queued"),
+    Suspended("已暂停", "Suspended"),
+    PendingSuspend("待暂停", "Queued"),
     User("用户", "User"),
     System("系统", "System");
+}
+
+/** 外层分类：全部 / 冻结 / 暂停 / 用户 / 系统 */
+enum class AppGroup(val zh: String, val en: String) {
+    All("全部", "All"),
+    Freeze("冻结", "Freeze"),
+    Suspend("暂停", "Suspend"),
+    User("用户", "User"),
+    System("系统", "System");
+
+    /** 这个分类下的子标签；空表示没有下级 */
+    fun subs(): List<Pair<String, AppFilter>> = when (this) {
+        Freeze -> listOf("已冻结" to AppFilter.Frozen, "待冻结" to AppFilter.PendingFreeze)
+        Suspend -> listOf("已暂停" to AppFilter.Suspended, "待暂停" to AppFilter.PendingSuspend)
+        else -> emptyList()
+    }
 }
 
 val AppFilter.label: String get() = L(zh, en)
@@ -56,7 +75,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(true)
         private set
     var query by mutableStateOf("")
-    var filter by mutableStateOf(AppFilter.All)
+    var group by mutableStateOf(AppGroup.All)
+    /** 点开「冻结」「暂停」后的子标签；null 表示显示该组全部 */
+    var sub by mutableStateOf<AppFilter?>(null)
+
+    var filter: AppFilter
+        get() = sub ?: when (group) {
+            AppGroup.Freeze -> AppFilter.Frozen
+            AppGroup.Suspend -> AppFilter.Suspended
+            AppGroup.User -> AppFilter.User
+            AppGroup.System -> AppFilter.System
+            AppGroup.All -> AppFilter.All
+        }
+        set(v) { sub = v }
 
     var ready by mutableStateOf(false)
         private set
@@ -77,6 +108,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var toast by mutableStateOf<String?>(null)
     var sheetPkg by mutableStateOf<String?>(null)
+    /** 正在选择延时冻结时间的包名 */
+    var delayTarget by mutableStateOf<String?>(null)
+    var delayTargetSuspend by mutableStateOf<String?>(null)
+    /** 延时任务快照，供界面显示「已排定」 */
+    var schedules by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+
+    fun scheduleOf(pkg: String): Long? = schedules[pkg]
+
+    fun refreshSchedules() {
+        schedules = NextRun.all(getApplication()).associate { it.first to it.second }
+    }
+
+    fun cancelSchedule(pkg: String) {
+        NextRun.remove(getApplication(), pkg)
+        refreshSchedules()
+        toast = L("已取消定时冻结", "Schedule cancelled")
+    }
 
     // ---------- 批量选择（Pro） ----------
     var selectMode by mutableStateOf(false)
@@ -216,8 +265,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前正在运行的包名集合 */
     var running by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** 当前前台应用 */
-    var foreground by mutableStateOf<String?>(null)
+    /** 当前前台应用，可能有多个（分屏 / 双开 / 画中画） */
+    var foregrounds by mutableStateOf<List<String>>(emptyList())
         private set
     var refreshingRuntime by mutableStateOf(false)
         private set
@@ -227,9 +276,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshingRuntime = true
         viewModelScope.launch {
             val run = Ops.runningPackages()
-            val fg = Ops.foregroundPackage()
+            val fg = Ops.foregroundPackages()
             running = run
-            foreground = fg
+            foregrounds = fg
             refreshingRuntime = false
         }
     }
@@ -292,10 +341,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 延时冻结：到点自动执行，App 退出后台也有效 */
+    fun scheduleSuspend(e: AppEntry, minutes: Int) {
+        val ctx = getApplication<Application>()
+        NextRun.putSuspend(ctx, e.pkg, System.currentTimeMillis() + minutes * 60_000L)
+        refreshSchedules()
+        toast = L("$minutes 分钟后暂停 ${e.label}", "Will suspend ${e.label} in $minutes min")
+    }
+
     fun scheduleFreeze(e: AppEntry, minutes: Int) {
         val ctx = getApplication<Application>()
         val at = System.currentTimeMillis() + minutes * 60_000L
         NextRun.put(ctx, e.pkg, at, freeze = true)
+        refreshSchedules()
         toast = L("$minutes 分钟后冻结 ${e.label}", "Will freeze ${e.label} in $minutes min")
     }
 
@@ -360,6 +417,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showActivation by mutableStateOf(false)
     /** 关于 / 更新日志 */
     var showAbout by mutableStateOf(false)
+    /** 共存安装 */
 
     /** 包被重新签名过（二次打包），此时拒绝一切特权操作 */
     var tampered by mutableStateOf(false)
@@ -382,6 +440,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reload()
         checkTamper()
         loadTags()
+        refreshSchedules()
         licensed = License.isActive(getApplication())
         verifyLicenseWithServer()
     }
@@ -451,9 +510,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         get() {
             val q = query.trim().lowercase()
             return apps.filter { e ->
+                val scheduled = schedules[e.pkg]
                 val pass = when (filter) {
                     AppFilter.All -> true
-                    AppFilter.Frozen -> !e.enabled || e.suspended
+                    AppFilter.Frozen -> !e.enabled
+                    AppFilter.PendingFreeze -> scheduled != null && modeOf(e.pkg) == NextRun.MODE_FREEZE
+                    AppFilter.Suspended -> e.suspended
+                    AppFilter.PendingSuspend -> scheduled != null && modeOf(e.pkg) == NextRun.MODE_SUSPEND
                     AppFilter.User -> !e.system
                     AppFilter.System -> e.system
                 }
@@ -490,6 +553,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
     )
+
+    fun modeOf(pkg: String): Int = NextRun.modeOf(getApplication(), pkg)
 
     fun isCritical(e: AppEntry): Boolean =
         e.pkg in criticalPkgs ||
@@ -672,8 +737,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         toast = L("已复制到剪贴板", "Copied")
     }
 
+    fun selectGroup(g: AppGroup) {
+        group = g
+        sub = null
+    }
+
     fun go(target: Tab, preset: AppFilter? = null) {
-        if (preset != null) filter = preset
+        if (preset != null) {
+            group = when (preset) {
+                AppFilter.Frozen, AppFilter.PendingFreeze -> AppGroup.Freeze
+                AppFilter.Suspended, AppFilter.PendingSuspend -> AppGroup.Suspend
+                AppFilter.User -> AppGroup.User
+                AppFilter.System -> AppGroup.System
+                AppFilter.All -> AppGroup.All
+            }
+            sub = preset
+        }
         tab = target
     }
 }
